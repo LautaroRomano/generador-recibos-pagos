@@ -12,7 +12,7 @@ import PaymentModal from "./payment-modal";
 import EditPaymentModal from "./edit-payment-modal";
 import PrintReceiptListModal from "./print-receipt-list-modal";
 import ViewPdf from "./print/ViewPdf";
-import { exportMonthlyControlToExcel } from "@/lib/export-monthly-control";
+import { exportMonthlyControlToExcel, MONTH_NAMES } from "@/lib/export-monthly-control";
 
 export default function ReceiptsList() {
   const [receipts, setReceipts] = useState<Payment[]>([]);
@@ -25,21 +25,22 @@ export default function ReceiptsList() {
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [isPrintListModalOpen, setIsPrintListModalOpen] = useState(false);
-  const [controlMonth, setControlMonth] = useState<string>(
-    format(new Date(), "yyyy-MM")
+  const [controlYear, setControlYear] = useState<number>(
+    new Date().getFullYear()
+  );
+  const [controlMonth, setControlMonth] = useState<number>(
+    new Date().getMonth()
   );
   const [isExportingControl, setIsExportingControl] = useState(false);
 
   const handleExportMonthlyControl = async () => {
-    if (!controlMonth) return;
-    const [year, month] = controlMonth.split("-").map(Number);
     setIsExportingControl(true);
     try {
       const [clients, payments] = await Promise.all([
         clientApi.getAll(),
         clientApi.getAllPayments(),
       ]);
-      await exportMonthlyControlToExcel(clients, payments, year, month - 1);
+      await exportMonthlyControlToExcel(clients, payments, controlYear, controlMonth);
     } catch (error) {
       console.error("Error exporting monthly control:", error);
       alert("No se pudo generar el control mensual.");
@@ -130,6 +131,16 @@ export default function ReceiptsList() {
     return true;
   });
 
+  const currentYear = new Date().getFullYear();
+  const firstYear = receipts.reduce(
+    (min, r) => Math.min(min, Number(r.date.slice(0, 4)) || min),
+    currentYear
+  );
+  const controlYears = Array.from(
+    { length: currentYear - firstYear + 1 },
+    (_, i) => currentYear - i
+  );
+
   const totalAmount = filteredReceipts.reduce(
     (sum, receipt) =>
       sum + receipt.concepts.reduce((sum, c) => sum + c.amount, 0),
@@ -210,16 +221,33 @@ export default function ReceiptsList() {
           </div>
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
-              <Input
-                type="month"
+              <select
                 value={controlMonth}
-                onChange={(e) => setControlMonth(e.target.value)}
-                className="w-40"
+                onChange={(e) => setControlMonth(Number(e.target.value))}
+                className="rounded-md border border-gray-300 px-3 py-2 bg-white"
                 title="Mes del control"
-              />
+              >
+                {MONTH_NAMES.map((name, i) => (
+                  <option key={name} value={i}>
+                    {name.charAt(0) + name.slice(1).toLowerCase()}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={controlYear}
+                onChange={(e) => setControlYear(Number(e.target.value))}
+                className="rounded-md border border-gray-300 px-3 py-2 bg-white"
+                title="Año del control"
+              >
+                {controlYears.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
               <Button
                 onClick={handleExportMonthlyControl}
-                disabled={!controlMonth || isExportingControl}
+                disabled={isExportingControl}
                 className="bg-emerald-700 hover:bg-emerald-800 text-white"
               >
                 {isExportingControl ? (
