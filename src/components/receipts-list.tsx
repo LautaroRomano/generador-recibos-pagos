@@ -6,12 +6,13 @@ import { clientApi } from "@/lib/api";
 import { format, isWithinInterval, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { Input } from "@/components/ui/input";
-import { Printer, Edit } from "lucide-react";
+import { Printer, Edit, FileSpreadsheet, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PaymentModal from "./payment-modal";
 import EditPaymentModal from "./edit-payment-modal";
 import PrintReceiptListModal from "./print-receipt-list-modal";
 import ViewPdf from "./print/ViewPdf";
+import { exportMonthlyControlToExcel } from "@/lib/export-monthly-control";
 
 export default function ReceiptsList() {
   const [receipts, setReceipts] = useState<Payment[]>([]);
@@ -24,6 +25,28 @@ export default function ReceiptsList() {
   const [isEditModalOpen, setIsEditModalOpen] = useState<boolean>(false);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
   const [isPrintListModalOpen, setIsPrintListModalOpen] = useState(false);
+  const [controlMonth, setControlMonth] = useState<string>(
+    format(new Date(), "yyyy-MM")
+  );
+  const [isExportingControl, setIsExportingControl] = useState(false);
+
+  const handleExportMonthlyControl = async () => {
+    if (!controlMonth) return;
+    const [year, month] = controlMonth.split("-").map(Number);
+    setIsExportingControl(true);
+    try {
+      const [clients, payments] = await Promise.all([
+        clientApi.getAll(),
+        clientApi.getAllPayments(),
+      ]);
+      await exportMonthlyControlToExcel(clients, payments, year, month - 1);
+    } catch (error) {
+      console.error("Error exporting monthly control:", error);
+      alert("No se pudo generar el control mensual.");
+    } finally {
+      setIsExportingControl(false);
+    }
+  };
 
   useEffect(() => {
     const fetchReceipts = async () => {
@@ -186,6 +209,27 @@ export default function ReceiptsList() {
             Mostrando {filteredReceipts.length} recibos
           </div>
           <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <Input
+                type="month"
+                value={controlMonth}
+                onChange={(e) => setControlMonth(e.target.value)}
+                className="w-40"
+                title="Mes del control"
+              />
+              <Button
+                onClick={handleExportMonthlyControl}
+                disabled={!controlMonth || isExportingControl}
+                className="bg-emerald-700 hover:bg-emerald-800 text-white"
+              >
+                {isExportingControl ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <FileSpreadsheet className="h-4 w-4 mr-2" />
+                )}
+                Control Mensual
+              </Button>
+            </div>
             <Button
               onClick={() => setIsPrintListModalOpen(true)}
               className="bg-green-600 hover:bg-green-700 text-white"
